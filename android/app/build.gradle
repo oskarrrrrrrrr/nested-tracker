@@ -1,0 +1,32 @@
+plugins { id 'com.android.application' }
+
+def key = System.getenv('KEYSTORE_FILE')
+
+android {
+    namespace 'io.github.oskarrrrrrrrr.nestedtracker'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'io.github.oskarrrrrrrrr.nestedtracker'
+        minSdk 26
+        targetSdk 34
+        versionCode((System.getenv('VERSION_CODE') ?: '1') as int)
+        versionName "1.0.${System.getenv('VERSION_CODE') ?: '0'}"
+    }
+    // The web pages are the same files the website uses, copied in as assets
+    sourceSets { main { assets.srcDirs = ['../../app'] } }
+    signingConfigs {
+        if (key) release {
+            storeFile file(key)
+            storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+            keyAlias 'nested-tracker'
+            keyPassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+        }
+    }
+    buildTypes {
+        debug { applicationIdSuffix '.debug'; versionNameSuffix '-test' }     // installs beside the real one
+        release { if (key) signingConfig signingConfigs.release }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { checkReleaseBuilds false }
+    buildFeatures { buildConfig true }
+}

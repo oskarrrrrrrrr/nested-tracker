@@ -1,5 +1,6 @@
 # Build from the top of the repo:  docker build -f server/Dockerfile .
 FROM node:24-alpine
+LABEL org.opencontainers.image.source=https://github.com/oskarrrrrrrrr/nested-tracker
 WORKDIR /app
 COPY server/server.js server/auth.js ./
 COPY server/public ./public

@@ -139,7 +139,7 @@ function redraw(keepRow) {
   $('sheetview').hidden = qOpen || !!file; $('queryview').hidden = !qOpen || !!file; if (qOpen && !file) drawQuery(); $('fxbar').hidden = !S.formula_bar;
   const h = holder(); $('sib').hidden = !h || !!file || (phone() && st.path.length === 1); $('again').hidden = !h || !!file; $('today').hidden = !!file || !!locked() || !Series.daily(book, ctx); drawStreak();
   if (h) { const s = siblings(); $('prev').disabled = s.i <= 0; $('next').disabled = s.i >= s.list.length - 1; }
-  document.title = 'Nested spreadsheet';
+  document.title = 'Nested spreadsheet'; tellPhone();
 }
 function crumbs() {
   let h = tab() !== book.tabs[0] ? '<button data-up="home">Home</button>' : '', c = calc.ctx(tab().sheet, null); const names = [tab().name];
@@ -515,7 +515,7 @@ function write(r, c, text) {
       const v = E.combo(text), twin = v && v !== 'none' && E.KEYS.findIndex((k, j) => j !== i && ctx.sheet.rows[j].cells.v === v); if (!v) return no('Use keys like Ctrl+K, Alt+Shift+R or F2, or none to turn it off. Some keys belong to your browser.'); if (twin >= 0 && twin !== null && v !== 'none') return no(`${v} is already used for ${E.KEYS[twin][0]}.`);
       return void change(() => put(r, c, v));
     }
-    const v = E.setting(i, text); if (v === null) return no(`${d[0]} can be ${Array.isArray(d[2]) ? d[2].join(' or ') : d[2] + ' to ' + d[3]}.`);
+    const v = E.setting(i, text); if (v === null) return no(`${d[0]} can be ${Array.isArray(d[2]) ? d[2].join(' or ') : d[2] === 'time' ? 'off, or a time such as 20:00 or 8pm' : d[2] + ' to ' + d[3]}.`);
     change(() => put(r, c, v)); return reveal();
   }
   const col = colAt(c), at = rowIx(r), was = rowAt(r)?.cells[col.id], named = E.isSheet(was) || !!was?.f, t = text.trim();
@@ -598,6 +598,23 @@ $('grid').addEventListener('keydown', e => {
 });
 const after = () => { reveal(); const [a, b] = win; if (sel.r2 < a || sel.r2 >= b) body(); paint(); };
 const move = (dr, dc) => { select(sel.r + dr, sel.c + dc); after(); };
+/* ---------- the Android app ----------
+   It runs these same pages and adds window.NestedApp. We send it today's goals for its widget and reminder;
+   until = last day of the current period, next = last day of the one after, so it can roll over by itself. */
+let phoneT = 0;
+function tellPhone() {
+  if (!window.NestedApp) return; clearTimeout(phoneT);
+  phoneT = setTimeout(() => {
+    const habits = []; for (const g of book.streaks) { const f = sheetAt(g.sheet), x = f && streakOf(f.c, g); if (!x) continue; const end = k => { let n = k; while (n - k < 3700 && x.at(n + 1) === x.at(k)) n++; return n; }, until = end(x.today);
+      habits.push({ name: g.name || `${sheetName(f)}: ${habitName(f.c, g)}`, count: E.show(x.count), times: E.show(x.times), met: x.reached, streak: x.now, unit: unit(x.per, 2), until: E.nToIso(until), next: E.nToIso(end(until + 1)) }); }
+    window.NestedApp.habits(JSON.stringify({ reminder: S.reminder || '', light: getComputedStyle(document.documentElement).colorScheme === 'light', habits }));
+  }, 400);
+}
+if (window.NestedApp) {
+  window.nestedBack = () => { if (dlg.open) { dlg.close(); return true; } if (edit) { stopEdit(true); return true; } return run('back'); };
+  window.nestedStreaks = () => { if (book && streakTab) { if (dlg.open) dlg.close(); openTab(streakTab); } };
+}
+
 /* ---------- shortcuts ---------- */
 let keys = new Map();
 /* The keys being pressed, written the way the Shortcuts sheet writes them */
@@ -737,12 +754,12 @@ function menu() {
     + (cell ? part('Selected cell', b('nest', E.isSheet(raw) ? 'Open its sheet' : raw?.f ? 'Open its text file' : 'Insert a sheet', 'open') + (raw?.f ? '' : b('instpl', E.isSheet(raw) ? 'Apply a template' : 'Insert a template', 'insert_template')) + (raw?.f || E.isSheet(raw) ? '' : b('note', 'Insert a text file', 'new_text_file')))
       + part('Rows and columns', b('row', many ? 'Edit selected rows' : 'Edit row') + b('col', `Edit column${col.ghost || col.auto ? '' : ' ' + col.name}`)) : '')
     + part('Templates', (aim && !tt ? b('mktpl', 'Create template from ' + aim.name) : '') + (uses ? b('edtpl', 'Edit template: ' + uses.name) : '') + (own ? b('adopt', ctx.sheet.use ? 'Add these extra columns to the template' : `Use this layout for every ${h.col.name} cell`) : '') + b('tpls', 'All templates'))
-    + part('App', b('settings', 'Settings', 'settings') + b('keys', 'Shortcuts') + b('files', 'Text files') + b('goals', 'All streaks') + b('file', 'Import, export and backup') + b('help', 'Help', 'help') + (window.homeServer ? b('logout', 'Log out') : ''))
+    + part('App', b('settings', 'Settings', 'settings') + b('keys', 'Shortcuts') + b('files', 'Text files') + b('goals', 'All streaks') + b('file', 'Import, export and backup') + b('help', 'Help', 'help') + (window.NestedApp ? b('server', 'Home server') : '') + (window.homeServer ? b('logout', 'Log out') : ''))
     + `<p>${esc(status)}</p>`, act => {
     const to = { home: 0, settings: 1, tpls: 2, keys: 3 }[act]; if (to !== undefined) { openTab(book.tabs[to]); if (!to) trail = []; } if (act === 'files') openTab(fileTab); if (act === 'goals') openTab(streakTab); if (act === 'help') openTab({ id: 'help' });
     if (act === 'query') openQuery(); if (act === 'edtpl') jumpTo(() => goTo([{ row: uses.row.id, col: uses.col.id }], null, book.tabs[2])); if (act === 'nest') openCell(); if (act === 'note') newNote(); if (act === 'adopt') adopt(h);
     if (act === 'tdy') todayEntry();
-    const next = { strk: () => streakDialog(), mktpl: () => templateDialog(aim), instpl: insertTemplate, find: searchDialog, col: () => colDialog(ctx.cols[sel.c] || null, sel.c), row: rowDialog, file: fileDialog, logout: logOutDialog }[act]; if (next) next();
+    const next = { strk: () => streakDialog(), mktpl: () => templateDialog(aim), instpl: insertTemplate, find: searchDialog, col: () => colDialog(ctx.cols[sel.c] || null, sel.c), row: rowDialog, file: fileDialog, logout: logOutDialog, server: () => { if (!timer) window.NestedApp.server(); else setTimeout(() => window.NestedApp.server(), 1000); } }[act]; if (next) next();
   }, 'side');
 }
 function logOutDialog() {
@@ -798,7 +815,7 @@ function searchDialog() {
   dlg.onkeydown = e => { if (e.key === 'Enter' && e.target.id === 'sq') { e.preventDefault(); dlg.querySelector('#hits button')?.click(); } }; $('sq').focus();
 }
 function fileDialog() {
-  dialog(`<h2>Files and backup</h2><div class="menu"><button value="zip">Download everything as a folder (.zip)</button><button value="dir">Open a folder</button><button value="import">Open a .zip, a backup or a text file</button><button value="export">Export an exact backup (.json)</button><button value="csv">Export this sheet as CSV</button><button value="blank">Start a blank spreadsheet</button><button value="gym">Load the gym example</button><button value="close">Close</button></div><p style="margin:14px 0 0">The folder holds one .csv for each sheet and one .md for each text file, so you can read it without this app. ${window.homeServer ? 'Your live data is on your server, which also keeps this same folder up to date in data/sheets. Each device you use has a copy.' : cloud ? 'Your live data is kept online in your Claude account, private to you, with a copy on each device you use.' : 'Your live data is only in this browser on this device. Clearing browser data deletes it, so download a copy now and then.'}</p>`, act => {
+  dialog(`<h2>Files and backup</h2><div class="menu"><button value="zip">Download everything as a folder (.zip)</button>${window.NestedApp ? '' : '<button value="dir">Open a folder</button>'}<button value="import">Open a .zip, a backup or a text file</button><button value="export">Export an exact backup (.json)</button><button value="csv">Export this sheet as CSV</button><button value="blank">Start a blank spreadsheet</button><button value="gym">Load the gym example</button><button value="close">Close</button></div><p style="margin:14px 0 0">The folder holds one .csv for each sheet and one .md for each text file, so you can read it without this app. ${window.homeServer ? 'Your live data is on your server, which also keeps this same folder up to date in data/sheets. Each device you use has a copy.' : cloud ? 'Your live data is kept online in your Claude account, private to you, with a copy on each device you use.' : 'Your live data is only in this browser on this device. Clearing browser data deletes it, so download a copy now and then.'}</p>`, act => {
     if (act === 'zip') { saveFile(); save('nested-spreadsheet-' + E.todayIso() + '.zip', Folder.zip(Folder.toFiles(book), 'Nested spreadsheet')); }
     if (act === 'dir') $('pickdir').click();
     if (act === 'export') { saveFile(); save('nested-spreadsheet-' + E.todayIso() + '.json', JSON.stringify(book)); }
@@ -811,6 +828,7 @@ const fname = s => s.replace(/[^\w -]+/g, '').trim() || 'sheet';
 const csv = (names, rows) => (names ? [names, ...rows] : rows).map(r => r.map(v => { let s = typeof v === 'number' ? String(v) : v instanceof E.Day ? E.nToIso(v.n) : E.show(v); if (typeof v === 'string' && /^[=+@-]/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\r\n');
 let down; const getDown = () => down ||= window.claude?.use ? window.claude.use('downloads').catch(() => null) : Promise.resolve(null);
 async function save(filename, data) {
+  if (window.NestedApp) { const r = new FileReader(); r.onload = () => window.NestedApp.save(filename, r.result.slice(r.result.indexOf(',') + 1)); r.readAsDataURL(new Blob([data])); return; }
   if (!window.claude) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data])); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return; }
   const d = await Promise.race([getDown(), new Promise(r => setTimeout(r, 4000, null))]);
   if (d) try { await d.save({ filename, data }); return toast('Exported ' + filename + '.'); } catch (e) { if (e.code === 'declined') return; if (e.code === 'rate_limited') return toast('Another export is still open. Try again in a moment.'); }

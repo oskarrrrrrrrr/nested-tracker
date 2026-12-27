@@ -754,11 +754,12 @@ const Engine = (() => {
 
   /* ---------- Settings: a sheet the app reads. [name, default, allowed values or [min, max]] ---------- */
   const SW = ['off', 'on'];
-  const SETTINGS = [['theme', 'dark', ['dark', 'light', 'auto']], ['cell_coords', 'off', SW], ['column_names', 'on', SW], ['formula_bar', 'off', SW], ['gridlines', 'on', SW], ['cell_height', 40, 20, 120], ['cell_width', 150, 60, 400], ['font_size', 16, 10, 32], ['font', 'mono', ['mono', 'sans']], ['sheet_contents', 'off', SW], ['preview_pane', 'off', SW], ['green_words', 'true, yes, on, done, pass', 'words'], ['red_words', 'false, no, off, failed, overdue', 'words'], ['yellow_words', 'maybe, pending, todo, in progress', 'words'], ['fit_columns', 'phone', ['phone', 'on', 'off']], ['template_updates', 'everything', ['everything', 'columns']], ['shortcuts', 'Shortcuts', 'link'], ['help', 'Help.md', 'link'], ['special_colour', 'blue', ['blue', 'purple', 'orange', 'pink', 'none']], ['suggestions', 'on', SW], ['repeat_dates', 'today', ['today', 'next', 'same']], ['new_files', 'headings', ['headings', 'checklist', 'empty', 'copy']], ['week_starts', 'monday', ['monday', 'sunday']], ['skip_words', 'rest, skip, sick, holiday', 'words']];
+  const SETTINGS = [['theme', 'dark', ['dark', 'light', 'auto']], ['cell_coords', 'off', SW], ['column_names', 'on', SW], ['formula_bar', 'off', SW], ['gridlines', 'on', SW], ['cell_height', 40, 20, 120], ['cell_width', 150, 60, 400], ['font_size', 16, 10, 32], ['font', 'mono', ['mono', 'sans']], ['sheet_contents', 'off', SW], ['preview_pane', 'off', SW], ['green_words', 'true, yes, on, done, pass', 'words'], ['red_words', 'false, no, off, failed, overdue', 'words'], ['yellow_words', 'maybe, pending, todo, in progress', 'words'], ['fit_columns', 'phone', ['phone', 'on', 'off']], ['template_updates', 'everything', ['everything', 'columns']], ['shortcuts', 'Shortcuts', 'link'], ['help', 'Help.md', 'link'], ['special_colour', 'blue', ['blue', 'purple', 'orange', 'pink', 'none']], ['suggestions', 'on', SW], ['repeat_dates', 'today', ['today', 'next', 'same']], ['new_files', 'headings', ['headings', 'checklist', 'empty', 'copy']], ['week_starts', 'monday', ['monday', 'sunday']], ['skip_words', 'rest, skip, sick, holiday', 'words'], ['reminder', 'off', 'time']];
   /* Checks a typed setting: the value to store, or null when it isn't allowed */
   function setting(i, text) {
     const [, , a, b] = SETTINGS[i]; if (a === 'link') return null; if (a === 'words') return String(text ?? '').split(',').map(w => w.trim()).filter(Boolean).join(', ').slice(0, 500) || 'none';
     let t = String(text ?? '').trim().toLowerCase();
+    if (a === 'time') { const m = /^(\d{1,2})(?:[:.](\d{2}))? *([ap])?\.?(?:m\.?)?$/.exec(t); if (!m) return ['off', 'no', 'none', 'false', ''].includes(t) ? 'off' : null; const h = m[3] ? +m[1] % 12 + (m[3] === 'p' ? 12 : 0) : +m[1]; return h > 23 || +(m[2] || 0) > 59 || (m[3] && (+m[1] > 12 || !+m[1])) ? null : String(h).padStart(2, '0') + ':' + (m[2] || '00'); }
     if (Array.isArray(a)) { if (a === SW) t = { true: 'on', 1: 'on', yes: 'on', false: 'off', 0: 'off', no: 'off' }[t] || t; return a.includes(t) ? t : null; }
     const n = parseNum(t); return n !== null && n >= a && n <= b ? Math.round(n) : null;
   }
@@ -768,7 +769,7 @@ const Engine = (() => {
     const had = new Map((old?.sheet.rows || []).map(r => { const [a, b] = old.sheet.cols.map(c => r.cells[c.id]); return [a, b]; })), ws = id === 'shortcuts' ? [190, 170, 420] : [190, 300, 280];
     return { id, name, sheet: { id: id + '-sheet', cols: ['k', 'v', 'o'].map((c, i) => ({ id: c, name: heads[i], type: 'any', w: ws[i] })), rows: list.map((x, i) => ({ id: 'set-' + x[0], cells: { k: x[0], v: had.has(x[0]) ? check(i, had.get(x[0])) ?? x[1] : x[1], o: says(x) } })) } };
   }
-  const settingsTab = old => table('settings', 'Settings', ['setting', 'value', 'allowed'], SETTINGS, setting, ([k, , a, b]) => Array.isArray(a) ? a.join(' | ') : a === 'words' ? 'any words, with commas' : a === 'link' ? 'double-click to open' : a + ' to ' + b, old);
+  const settingsTab = old => table('settings', 'Settings', ['setting', 'value', 'allowed'], SETTINGS, setting, ([k, , a, b]) => Array.isArray(a) ? a.join(' | ') : a === 'words' ? 'any words, with commas' : a === 'link' ? 'double-click to open' : a === 'time' ? 'off, or 20:00 (Android app)' : a + ' to ' + b, old);
 
   /* ---------- Shortcuts: [action, default keys, what it does]. Ctrl also means Cmd on a Mac. ---------- */
   const KEYS = [['menu', 'Ctrl+K', 'Open the menu'], ['back', 'Escape', 'Back to the previous sheet'], ['home', 'Alt+Home', 'Go to Home'], ['settings', 'Ctrl+,', 'Open Settings'], ['help', 'F1', 'Open Help'], ['search', 'Ctrl+F', 'Search everything'], ['query', 'Alt+Q', 'Query this sheet'],
@@ -817,6 +818,7 @@ This page can't be edited. Keyboard shortcuts can: open **Settings**, then **Sho
 - Choose **Streaks** in the menu on any sheet with dates. Pick what counts and a goal, such as 3 times a week or 5 times a month.
 - **Track** keeps the streak in the bottom strip and adds it to the **Streaks** page on Home.
 - On the Streaks page, select a habit to see its calendar. Press **Enter** to change its goal, type to rename it, or **Delete** to stop tracking it.
+- In the Android app, set \`reminder\` in Settings to a time such as \`20:00\` for a nudge when goals are still open.
 - Entries dated after today are plans. They count once the day comes.
 - The week, month or day you're in now never breaks a streak, because it isn't over yet.
 - Ticks, notes, sheets and most words count as done. Blanks, unticked boxes and your \`red_words\` don't.

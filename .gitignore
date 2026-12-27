@@ -5,3 +5,9 @@ data/
 *.jks
 *.keystore
 Loop_Habits*
+.gradle/
+build/
+local.properties
+.idea/
+shots/
+release.txt
