@@ -1,0 +1,13 @@
+{
+  "name": "nested-tracker",
+  "private": true,
+  "description": "Nested spreadsheet and habit tracker: website, home server and Android app",
+  "scripts": {
+    "build:server": "rm -rf dist && mkdir dist && cp server/server.js server/auth.js dist/ && cp -r server/public dist/public && cp app/* dist/public/",
+    "test:unit": "node tests/unit.js",
+    "test:browser": "node tests/browser.js && node tests/sync.js",
+    "test:server": "npm run -s build:server && node tests/server.js",
+    "test": "npm run -s test:unit && npm run -s test:browser && npm run -s test:server"
+  },
+  "devDependencies": { "playwright": "1.63.0" }
+}

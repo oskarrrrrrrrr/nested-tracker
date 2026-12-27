@@ -1,0 +1,7 @@
+node_modules/
+dist/
+data/
+*.tar.gz
+*.jks
+*.keystore
+Loop_Habits*

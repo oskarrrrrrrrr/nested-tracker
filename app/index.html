@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en" style="color-scheme:dark"><head><meta charset="utf-8">
+<title>Nested spreadsheet</title>
+<meta name="claude:search" content="A spreadsheet app where any cell can hold another sheet, to any depth. People type into a grid, open the sheet inside a cell, write Excel-style formulas that total nested sheets, filter and sort, and query or search across every level. A bare black and white grid that flips to light mode, with a settings sheet the app reads from templates that update every sheet using them, linked Markdown text files, private sync across a person's devices, one-tap daily notes, and habit streaks with a calendar. Opens on a Home sheet with a made-up gym log. Similar to Excel, Airtable or a nested database.">
+<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<p id="wait">Opening your sheets…</p>
+<main id="sheetview">
+  <div class="fx" id="fxbar" hidden><span id="addr" aria-hidden="true"></span><i aria-hidden="true">fx</i><input id="fx" aria-label="Contents of the selected cell" autocomplete="off" spellcheck="false"></div>
+  <div id="grid" tabindex="0" role="grid" aria-label="Sheet"><table><colgroup id="cg"></colgroup><thead id="gh"></thead><tbody id="gb"></tbody></table></div>
+  <section id="peek" hidden aria-live="polite"></section>
+</main>
+<main id="queryview" hidden></main>
+<main id="mdview" hidden>
+  <div id="mdbar" role="toolbar" aria-label="Text formatting">
+    <button data-md="h1" title="Heading">H1</button><button data-md="h2" title="Smaller heading">H2</button>
+    <button data-md="b" title="Bold (Ctrl+B)"><b>B</b></button><button data-md="i" title="Italic (Ctrl+I)"><i>I</i></button><button data-md="s" title="Strikethrough"><s>S</s></button>
+    <button data-md="ul" title="List"><span>- </span>list</button><button data-md="ol" title="Numbered list">1.<span> list</span></button><button data-md="task" title="Checklist">[ ]<span> task</span></button>
+    <button data-md="q" title="Quote">&gt;<span> quote</span></button><button data-md="code" title="Code">`<span>code</span>`</button><button data-md="link" title="Link">link</button>
+    <button id="mdsee" aria-pressed="false" title="Show the formatted page (Ctrl+E)">Preview</button>
+  </div>
+  <textarea id="md" aria-label="Text" spellcheck="true" placeholder="Start writing"></textarea>
+  <article id="mdout" hidden></article>
+</main>
+<footer id="foot">
+  <button id="burger" aria-label="Menu" title="Menu (Ctrl+K)" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <span id="sib"><button id="prev" aria-label="Previous sheet"><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg></button><button id="next" aria-label="Next sheet"><svg viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></svg></button></span>
+  <nav id="crumbs" aria-label="Where you are"></nav>
+  <span id="stats"></span><button id="unfilter">Clear filter</button>
+  <button id="streak" title="Streaks for this sheet"></button>
+<button id="today" title="Go to today's entry, or start it">Today</button>
+<button id="again" title="Repeat an earlier entry (Alt+R)">Repeat</button>
+</footer>
+<div id="toast" role="status" hidden></div>
+<dialog id="dlg"></dialog>
+<input type="file" id="pick" accept=".zip,.json,.md,.markdown,.txt" hidden>
+<input type="file" id="pickdir" webkitdirectory hidden>
+<div id="pop" role="listbox" aria-label="Suggestions" hidden></div>
+<script src="engine.js"></script>
+<script src="series.js"></script>
+<script src="folder.js"></script>
+<script src="sync.js"></script>
+<script src="app.js"></script>
+</body></html>

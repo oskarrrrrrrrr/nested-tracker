@@ -1,0 +1,13 @@
+services:
+  sheets:
+    image: ghcr.io/oskarrrrrrrrr/nested-tracker:latest
+    container_name: nested-sheets
+    restart: unless-stopped
+    init: true
+    user: "1000:1000"                 # the first user on Ubuntu; check yours with: id
+    environment:
+      TZ: Australia/Sydney            # used for "today" in formulas and backup names
+    ports:
+      - "127.0.0.1:3000:3000"         # only this machine; Tailscale passes it on to your devices
+    volumes:
+      - ./data:/data
