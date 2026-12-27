@@ -120,11 +120,16 @@ const dbGet = k => new Promise((ok, no) => { const r = db.transaction('kv').obje
 const dbPut = (k, v) => new Promise((ok, no) => { const t = db.transaction('kv', 'readwrite'); const kv = t.objectStore('kv'); if (typeof k === 'string') kv.put(v, k); else for (const [a, b] of k) kv.put(b, a); t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error); });
 function store() { if (!db) cloud?.changed(); if (!cloud) say(db ? 'Saving…' : 'Not saved', !db); clearTimeout(timer); timer = setTimeout(flush, 150); }
 async function flush() {
-  clearTimeout(timer); timer = 0; if (!db) return; const text = saved;
-  try { await dbPut([['book', text], ['agreed', { who, parts: [...agreed] }]]); if (text === saved && !cloud) say('Saved on this device'); cloud?.changed(); chan?.postMessage('saved'); }
+  clearTimeout(timer); timer = 0; if (!db) return; const text = saved; saving++;
+  try { await dbPut([['book', text], ['agreed', { who, parts: [...agreed] }]]); onDisk = text; try { localStorage.removeItem('late'); } catch (e) {} if (text === saved && !cloud) say('Saved on this device'); cloud?.changed(); chan?.postMessage('saved'); }
   catch (e) { say('Not saved', true); toast('This browser could not save. Export a backup from the menu to keep your work.'); }
+  saving--;
 }
-addEventListener('pagehide', () => { saveFile(); if (timer) flush(); });
+/* A page that is closing may not get to finish a save, so its last edits are also left in localStorage, which is written at once.
+   was = the copy they were made on: if the database has moved on since, they were saved after all. */
+let onDisk = '', saving = 0; const tag = t => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return t.length + '.' + h; };
+function lateEdits(text) { try { const l = JSON.parse(localStorage.getItem('late')); localStorage.removeItem('late'); if (l && l.was === tag(text || '')) return l.text; } catch (e) {} return text; }
+addEventListener('pagehide', () => { saveFile(); if (!timer && !saving) return; try { localStorage.setItem('late', JSON.stringify({ was: tag(onDisk), text: saved })); } catch (e) {} flush(); });
 addEventListener('visibilitychange', () => { if (document.hidden) { saveFile(); if (timer) flush(); } });
 let toastT;
 function toast(text, act, fn) { const t = $('toast'); t.innerHTML = '<span></span>'; t.firstChild.textContent = text; if (act) { const b = document.createElement('button'); b.textContent = act; b.onclick = () => { t.hidden = true; fn(); }; t.append(b); } t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 6000); }
@@ -895,7 +900,7 @@ async function link2(pristine) {
   say('Connecting…'); return cloud;
 }
 /* Saves what sync just agreed, without asking sync to look again */
-async function flushQuiet() { clearTimeout(timer); timer = 0; if (db) try { await dbPut([['book', saved], ['agreed', { who, parts: [...agreed] }]]); chan?.postMessage('saved'); } catch (e) { say('This browser could not save', true); } }
+async function flushQuiet() { clearTimeout(timer); timer = 0; const text = saved; saving++; if (db) try { await dbPut([['book', text], ['agreed', { who, parts: [...agreed] }]]); onDisk = text; chan?.postMessage('saved'); } catch (e) { say('This browser could not save', true); } saving--; }
 /* First sync on a device that already has its own data */
 let later = false;
 function meet(online) {
@@ -918,7 +923,7 @@ function both(online) {
 
 async function start(back = {}) {
   let text = null, failed = false;
-  try { db = await openDb(); text = await dbGet('book'); } catch (e) { db = null; failed = true; }
+  try { db = await openDb(); onDisk = await dbGet('book') || ''; text = lateEdits(onDisk) || null; } catch (e) { db = null; failed = true; }
   let example = false, moved = false;
   if (text) try { book = JSON.parse(text); if (!book.tabs?.length) throw 0; if (book.v !== 6) { await dbPut('before-v6', text); book = E.upgrade(book); moved = true; } else book = E.upgrade(book); } catch (e) { book = null; try { await dbPut('damaged-' + Date.now(), text); } catch (x) {} }
   const back0 = book && !failed ? await dbGet('agreed').catch(() => null) : null; if (back0 && Array.isArray(back0.parts)) { agreed = new Map(back0.parts); who = back0.who; }
@@ -933,7 +938,7 @@ async function start(back = {}) {
   if (st.file) base = saved;
   if (back.draft) startEdit(back.draft); else (st.file ? $('md') : $('grid')).focus({ preventScroll: true });
   getDown(); try { navigator.storage?.persist?.().catch(() => {}); } catch (e) {}
-  try { chan = new BroadcastChannel('nested-spreadsheet'); chan.onmessage = async () => { if (timer || fileT) return; const t = await dbGet('book'); if (t && t !== saved) { stopEdit(false); book = E.upgrade(JSON.parse(t)); saved = JSON.stringify(book); cloud?.changed(); if (base !== null) base = saved; undo = []; redo = []; redraw(); toast('Updated with changes from another tab.'); } }; } catch (e) {}
+  try { chan = new BroadcastChannel('nested-spreadsheet'); chan.onmessage = async () => { if (timer || fileT) return; const t = await dbGet('book'); if (t) onDisk = t; if (t && t !== saved) { stopEdit(false); book = E.upgrade(JSON.parse(t)); saved = JSON.stringify(book); cloud?.changed(); if (base !== null) base = saved; undo = []; redo = []; redraw(); toast('Updated with changes from another tab.'); } }; } catch (e) {}
   let day = E.todayIso(); setInterval(() => { if (day !== E.todayIso()) { day = E.todayIso(); if (!edit && document.activeElement !== fx) redraw(); } }, 60000);
 }
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ st, sel, draft: edit && edit.el.type !== 'date' && edit.el.value !== edit.was ? edit.el.value : null }));
