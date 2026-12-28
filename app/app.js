@@ -204,10 +204,10 @@ function peek(v, raw) {
     const c = v.ctx, rows = c.sheet.rows.filter(E.rowUsed);
     if (rows.length) h = `<table><thead><tr>${c.cols.map(k => `<th>${esc(k.name)}</th>`).join('')}</tr></thead><tbody>${rows.slice(0, 8).map(r => '<tr>' + c.cols.map(k => { const x = calc.value(c, r, k); return `<td class="${typeof x === 'number' ? 'n' : ''}">${esc(E.show(x))}</td>`; }).join('') + '</tr>').join('')}</tbody></table>${rows.length > 8 ? `<p>and ${rows.length - 8} more</p>` : ''}`;
     else h = '<p>This sheet is empty. Open it to add rows.</p>';
-  } else if (goalAt(sel.r)) { const g = goalAt(sel.r), f = sheetAt(g.sheet), x = f && streakOf(f.c, g); if (x) h = `<div class="habit">${numbers(x)}${calendar(x, true)}</div>`; }
+  } else if (goalAt(sel.r)) { const g = goalAt(sel.r), f = sheetAt(g.sheet), x = f && streakOf(f.c, g); if (x) h = `<div class="habit">${numbers(x)}${calendar(x, true)}</div>${graphsHtml(g, f.c)}`; }
   else if (v instanceof E.Err) h = `<p><b>${esc(v.code)}</b> ${esc(v.why)}</p>`;
   else if (Array.isArray(v)) h = `<p>${esc(E.show(v))}</p>`;
-  const same = p.dataset.h === h; p.dataset.h = h; if (!same) p.innerHTML = h; p.hidden = !h; if (!same && p.querySelector('.cal')) p.querySelector('.cal').scrollLeft = 9999;
+  const same = p.dataset.h === h; p.dataset.h = h; if (!same) p.innerHTML = h; p.hidden = !h; if (p.dataset.row !== String(sel.r)) { p.dataset.row = sel.r; p.scrollTop = 0; } if (!same && p.querySelector('.cal')) p.querySelector('.cal').scrollLeft = 9999;
 }
 function stats(b) {
   let l = [], n = 0; if ((b.r1 - b.r0 + 1) * (b.c1 - b.c0 + 1) > 1) for (let r = b.r0; r <= Math.min(b.r1, vis.length - 1); r++) for (let c = b.c0; c <= Math.min(b.c1, ctx.cols.length - 1); c++) { const v = calc.value(ctx, rowAt(r), ctx.cols[c]); if (!E.isBlank(v)) n++; if (typeof v === 'number') l.push(v); }
@@ -302,11 +302,11 @@ function streakDialog(from) {
     ${ds.length > 1 ? `<label>Dates from<select id="sd">${ds.map(k => `<option value="${esc(k.id)}">${esc(name(k))}</option>`).join('')}</select></label>` : ''}
     <fieldset><legend>Goal</legend><input id="sn" type="number" inputmode="decimal" min="0" step="any" aria-label="How many"><select id="sh" aria-label="How to count"><option value="">times</option><option value="sum">in total</option></select><select id="sp" aria-label="Period">${PERS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}<option value="x">every … days</option></select><input id="sx" type="number" inputmode="numeric" min="2" max="3650" aria-label="Days in each period"></fieldset></div>
     <div id="sr" aria-live="polite"></div>
-    <div class="row"><button class="btn hot" value="track" id="st"></button>${from ? '<button class="btn" value="go">Open the sheet</button>' : `<button class="btn" value="page">All streaks</button><button class="btn" value="cell" id="sf">Put in the selected cell</button>`}<button class="btn" value="close">Close</button></div>`, act => {
+    <div class="row"><button class="btn hot" value="track" id="st"></button>${from ? '<button class="btn" value="go">Open the sheet</button><button class="btn" value="graph">Add graph</button>' : `<button class="btn" value="page">All streaks</button><button class="btn" value="cell" id="sf">Put in the selected cell</button>`}<button class="btn" value="close">Close</button></div>`, act => {
     const visit = fn => { if (home) { jumpTo(() => goTo(home.path, null, home.tab)); } fn?.(); };
     if (act === 'track') { const t = known(g.col); if (!t && !(g.times > 0)) return toast('Set a goal above zero first.'), false; change(() => { if (t) book.streaks = book.streaks.filter(x => x !== t); else book.streaks.push({ id: E.uid(), sheet: c.sheet.id, date: g.date, ...(g.col ? { col: g.col } : {}), times: g.times, per: g.per, ...(g.sum ? { sum: true } : {}) }); }); if (from) { undoToast('Stopped tracking. Your entries are still there.'); return; } draw(); return false; }
     if (act === 'cell') { change(() => put(sel.r, sel.c, streakFormula('STREAK', g))); return void undoToast('Added the streak as a formula.'); }
-    if (act === 'page') openTab(streakTab); if (act === 'go') visit();
+    if (act === 'page') openTab(streakTab); if (act === 'go') visit(); if (act === 'graph') { graphDialog(from); return false; }
     if (/^d\d+$/.test(act || '')) { const t = E.nToIso(+act.slice(1)), i = c.sheet.rows.findLastIndex(w => Series.dateIn(book, c, w) === t); if (i >= 0) visit(() => showRow(i)); }
   });
   const fillIn = () => { $('sc').value = g.col || ''; if ($('sd')) $('sd').value = g.date; $('sn').value = g.times; $('sh').value = g.sum ? 'sum' : ''; $('sp').value = custom() ? 'x' : String(g.per); $('sx').value = custom() ? parseInt(g.per) || 10 : 10; };
@@ -334,6 +334,69 @@ function calendar(x, still) {
     const g = x.per === 'week' && x.got.get(x.at(start + w * 7)), m = E.show(new E.Day(Math.min(Math.max(x.today, start + w * 7), start + w * 7 + 6))).split(' ')[2]; h += `<div>${col}${x.per === 'week' ? `<u class="${g && g.a >= x.times ? 'ok' : ''}"></u>` : ''}</div>`; months += `<span>${m !== was ? m : ''}</span>`; was = m;
   }
   return `<div class="cal"><div class="mo">${months}</div><div class="wk">${h}</div></div>`;
+}
+/* ---------- graphs ----------
+   Kept with a goal as settings only (goal.graphs, see graphs.js); the numbers are read from the sheets each time. */
+let drawn = new Map(), worked = new WeakMap(), graphN = 0;           // drawn: what each graph on screen shows, for pointing at it
+const dateOfRow = (c, g) => { const d = c.cols.find(k => k.id === g.date); return w => d ? E.dayOf(calc.value(c, w, d)) : null; };
+function graphData(c, g, x) { let m = worked.get(calc); if (!m) worked.set(calc, m = new Map()); const key = g.sheet + g.date + JSON.stringify(x); if (!m.has(key)) m.set(key, Graphs.run(calc, c, x, dateOfRow(c, g), Date.parse(E.todayIso()) / 864e5, S.week_starts === 'sunday')); return m.get(key); }
+const whenOf = (n, per, long) => { const [, d, m, y] = E.show(new E.Day(n)).split(' '); return per === 'year' ? y : per === 'month' ? `${m} ${long ? y : y.slice(2)}` : `${d} ${m}${long ? ' ' + y : ''}`; };
+const pointText = (x, p) => `${x.per === 'week' ? 'Week of ' : ''}${whenOf(p.n, x.per, true)}${p.now ? ' so far' : ''}: ${E.show(p.v)}`;
+function graphHtml(x, r, w, h, head) {
+  const id = 'g' + ++graphN, cap = `<figcaption>${head}<span>${r.points.length ? esc(pointText(x, r.points.at(-1))) : ''}</span></figcaption>`;
+  if (!r.points.length) return `<figure class="graph" style="width:${w}px">${cap}<p>${esc(r.error || (r.skipped ? 'Nothing to draw: ' + (r.why || 'the results are not numbers') + '.' : 'No numbers here yet. They appear once there are dated entries to read.'))}</p></figure>`;
+  const P = r.points, vs = P.map(p => p.v), bar = x.kind !== 'line', T = Graphs.ticks(bar ? Math.min(0, ...minmax(vs)) : minmax(vs)[0], bar ? Math.max(0, ...minmax(vs)) : minmax(vs)[1]), lo = T[0], hi = T.at(-1), wide = Math.max(...T.map(t => E.show(t).length)) * 7.4 + 8;
+  const L = wide, R = w - 6, top = 8, bot = h - 22, n0 = P[0].n, n1 = Graphs.next(P.at(-1).n, x.per), X = n => L + (n - n0) / (n1 - n0) * (R - L), Y = v => bot - (v - lo) / (hi - lo) * (bot - top), mid = p => (X(p.n) + X(Graphs.next(p.n, x.per))) / 2;
+  let out = T.map(t => `<path class="${t === 0 && bar ? 'base' : 'rule'}" d="M${L} ${Y(t).toFixed(1)}H${R}"/><text x="${L - 6}" y="${(Y(t) + 4).toFixed(1)}" text-anchor="end">${esc(E.show(t))}</text>`).join('');
+  let at = -99; const need = x.per === 'year' ? 40 : 62; for (const p of P) { const m = mid(p); const tx = Math.max(L + 16, m); if (tx - at < need || tx > R - 16) continue; out += `<text x="${tx.toFixed(1)}" y="${h - 5}" text-anchor="middle">${esc(whenOf(p.n, x.per))}</text>`; at = tx; }
+  if (bar) for (const p of P) {
+    const a = X(p.n), b = X(Graphs.next(p.n, x.per)), full = b - a, bw = Math.min(24, Math.max(1, full - (full > 5 ? 2 : full > 2 ? .6 : 0))), l = (a + b - bw) / 2, y0 = Y(0), y1 = Y(p.v), q = Math.min(4, bw / 2, Math.abs(y0 - y1)), s = y1 < y0 ? 1 : -1;
+    if (p.v) out += `<path class="${p.now ? 'bar now' : 'bar'}" d="M${l.toFixed(2)} ${y0.toFixed(2)}V${(y1 + s * q).toFixed(2)}q0 ${-s * q} ${q} ${-s * q}h${(bw - 2 * q).toFixed(2)}q${q} 0 ${q} ${s * q}V${y0.toFixed(2)}z"/>`;
+  } else { out += `<path class="line" d="M${P.map(p => mid(p).toFixed(1) + ' ' + Y(p.v).toFixed(1)).join('L')}"/>`; const few = P.length < 40 ? P : [P.at(-1)]; out += few.map(p => `<circle class="${p.now ? 'dot now' : 'dot'}" cx="${mid(p).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="4"/>`).join(''); }
+  drawn.set(id, { x, P, mid: P.map(mid) }); if (drawn.size > 60) drawn.delete(drawn.keys().next().value);
+  const [a, b] = minmax(vs); return `<figure class="graph" data-id="${id}" style="width:${w}px">${cap}<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" tabindex="0" role="img" aria-label="${esc(`${Graphs.title(x)}. ${P.length} points from ${whenOf(P[0].n, x.per, true)}. Lowest ${E.show(a)}, highest ${E.show(b)}, latest ${E.show(vs.at(-1))}.`)}">${out}<path class="cross" d="M-9 ${top}V${bot}"/></svg></figure>`;
+}
+const minmax = l => l.reduce(([a, b], v) => [Math.min(a, v), Math.max(b, v)], [Infinity, -Infinity]);
+/* Point at a graph, or use the arrow keys on it, to read one value */
+function pointAt(fig, i) { const d = drawn.get(fig?.dataset.id); if (!d) return; i = Math.max(0, Math.min(d.P.length - 1, i)); fig.dataset.at = i; fig.querySelector('figcaption span').textContent = pointText(d.x, d.P[i]); fig.querySelector('.cross').setAttribute('transform', `translate(${d.mid[i] + 9})`); }
+function pointGraph(e) { const svg = e.target.closest?.('.graph svg'); if (!svg) return; const fig = svg.parentNode, d = drawn.get(fig.dataset.id); if (!d) return; const b = svg.getBoundingClientRect(), x = (e.clientX - b.left) * svg.viewBox.baseVal.width / b.width; let i = 0; d.mid.forEach((m, j) => { if (Math.abs(m - x) < Math.abs(d.mid[i] - x)) i = j; }); pointAt(fig, i); }
+document.addEventListener('pointermove', pointGraph); document.addEventListener('pointerdown', pointGraph);
+document.addEventListener('keydown', e => { const fig = e.target.closest?.('.graph'), go = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!fig || !go || e.target.tagName !== 'svg') return; e.preventDefault(); e.stopPropagation(); const d = drawn.get(fig.dataset.id); if (d) pointAt(fig, +(fig.dataset.at ?? d.P.length) + go); }, true);
+function graphsHtml(g, c) { const w = phone() ? Math.min(520, innerWidth - 24) : 400; graphN = 0; return `<div class="graphs">${(g.graphs || []).map(x => graphHtml(x, graphData(c, g, x), w, 170, `<button data-graph="${esc(x.id)}" title="Change this graph">${esc(Graphs.title(x))}</button>`)).join('')}<button class="btn" data-graph="new">Add graph</button></div>`; }
+$('peek').addEventListener('click', e => { const b = e.target.closest('[data-graph]'), g = goalAt(sel.r); if (b && g) graphDialog(g, b.dataset.graph === 'new' ? null : g.graphs?.find(x => x.id === b.dataset.graph)); });
+/* A column as it is typed in a graph's formula */
+const inFormula = n => /^[A-Za-z_]\w*( [A-Za-z_]\w*)*$/.test(n) && !/^(true|false)$/i.test(n) ? n : `[${n}]`;
+function graphDialog(goal, old) {
+  const home = sheetAt(goal.sheet); if (!home) return; const c = home.c, date = dateOfRow(c, goal), root = sheetName(home), levels = Graphs.levels(calc, c, date), own = c.cols.find(k => k.id === goal.col), ownName = own && habitName(c, goal);
+  const key = p => JSON.stringify(p.map(t => t.trim().toLowerCase())), first = l => (l.cols.find(k => k.nums) || {}).name, top = levels[0], start = top?.cols.some(k => k.nums && k.name === ownName) ? top : levels.findLast(l => l.nums) || top;
+  const g = old ? structuredClone(old) : { id: E.uid(), path: start.path, f: start === top && ownName && first(start) ? inFormula(ownName) : first(start) ? inFormula(first(start)) : '', how: first(start) ? 'sum' : 'count', per: 'week', kind: 'bar' };
+  if (!levels.some(l => key(l.path) === key(g.path))) levels.push({ path: g.path, cols: [], nums: 0 }); let typed = !!old;
+  const opts = (l, v) => l.map(([a, t]) => `<option value="${a}" ${String(a) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join(''), level = () => levels.find(l => key(l.path) === key(g.path));
+  dialog(`<h2>${old ? 'Change graph' : 'New graph'}</h2><div id="gr-r"></div><div class="goal">
+    <label>Read from<select id="gr-l">${levels.map((l, i) => `<option value="${i}" ${l === level() ? 'selected' : ''}>${esc([root, ...l.path].join(' \u2192 '))}</option>`).join('')}</select></label>
+    <label>Formula for each row<input id="gr-f" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Reps * Weight, or B * C"></label><div id="gr-c" class="chips"></div>
+    <fieldset class="four"><legend>Show</legend><select id="gr-h" aria-label="How to combine the rows">${opts(Graphs.HOWS, g.how)}</select><select id="gr-p" aria-label="Per">${opts(Graphs.PERS.map(([a, t]) => [a, 'per ' + t]), g.per)}</select><select id="gr-s" aria-label="How far back">${opts([['', 'all time'], [12, 'last 12 months'], [3, 'last 3 months']], g.span || '')}</select><select id="gr-k" aria-label="Kind">${opts([['bar', 'bars'], ['line', 'line']], g.kind)}</select></fieldset>
+    <div class="two"><label>Only rows that mention<input id="gr-o" autocomplete="off" list="gr-ol" placeholder="anything"><datalist id="gr-ol"></datalist></label><label>Name<input id="gr-n" autocomplete="off"></label></div></div>
+    <div class="row"><button class="btn hot" value="save">${old ? 'Save' : 'Add graph'}</button>${old ? '<button class="btn" value="del">Delete graph</button>' : ''}<button class="btn" value="close">Close</button></div>`, act => {
+    const t = book.streaks.find(x => x.id === goal.id); if (!t) return;
+    if (act === 'save') { read(); const e = graphData(c, goal, g).error; if (e) return toast(e), false; change(() => { const l = t.graphs || []; t.graphs = old && l.some(x => x.id === g.id) ? l.map(x => x.id === g.id ? g : x) : [...l, g]; }); }
+    if (act === 'del') { change(() => { t.graphs = t.graphs.filter(x => x.id !== g.id); if (!t.graphs.length) delete t.graphs; }); undoToast('Deleted the graph. Your entries are still there.'); }
+  });
+  $('gr-f').value = g.f; $('gr-o').value = g.only || ''; $('gr-n').value = g.name || '';
+  { const words = new Set(), go = k => { for (const w of k.sheet.rows) for (const x of k.cols) { const v = w.cells[x.id]; if (E.isSheet(v)) { if (v.t) words.add(v.t); const ch = calc.child(k, w, x); if (ch) go(ch); } else if (typeof v === 'string' && v[0] !== '=' && v.length < 60) words.add(v); if (words.size > 300) return; } }; go(c); $('gr-ol').innerHTML = [...words].sort().map(t => `<option value="${esc(t)}">`).join(''); }
+  const draw = () => {
+    $('gr-c').innerHTML = (l => l.some(k => k.nums) ? l.filter(k => k.nums) : l)(level()?.cols || []).map(k => `<button type="button" data-n="${esc(inFormula(k.name))}" title="Column ${k.letter}">${esc(k.name)}${k.name === k.letter ? '' : ` <i>${k.letter}</i>`}</button>`).join('');
+    const r = graphData(c, goal, g), w = Math.max(260, Math.min(620, $('gr-r').clientWidth || 480)); $('gr-n').placeholder = Graphs.title({ ...g, name: '' });
+    $('gr-r').innerHTML = graphHtml(g, r, w, 210, `<b>${esc(Graphs.title(g))}</b>`) + (r.points.length ? `<p>${E.show(r.used)} row${r.used === 1 ? '' : 's'} counted${r.skipped ? `, ${E.show(r.skipped)} left out because the result is not a number` : ''}.</p><details><summary>All values</summary><table>${r.points.slice().reverse().map(p => `<tr><th>${esc(whenOf(p.n, g.per, true))}</th><td>${esc(E.show(p.v))}</td></tr>`).join('')}</table></details>` : '');
+  };
+  let seen = ''; const read = () => {
+    const l = levels[$('gr-l').value]; if (key(l.path) !== key(g.path)) { g.path = l.path; if (!typed) { g.f = first(l) ? inFormula(first(l)) : ''; $('gr-f').value = g.f; g.how = first(l) ? g.how : 'count'; $('gr-h').value = g.how; } }
+    const set = (k, v) => { if (v) g[k] = v; else delete g[k]; }; if ($('gr-f').value !== g.f) typed = true; g.f = $('gr-f').value; g.how = $('gr-h').value; g.per = $('gr-p').value; g.kind = $('gr-k').value; set('span', +$('gr-s').value); set('only', $('gr-o').value.trim()); set('name', $('gr-n').value.trim());
+    const now = JSON.stringify(g); if (now !== seen) { seen = now; draw(); }
+  };
+  for (const id of ['gr-l', 'gr-f', 'gr-h', 'gr-p', 'gr-s', 'gr-k', 'gr-o', 'gr-n']) $(id).oninput = read;
+  $('gr-c').onclick = e => { const b = e.target.closest('button'), f = $('gr-f'); if (!b) return; const a = f.selectionStart ?? f.value.length, before = f.value.slice(0, a), gap = /[\w\])]\s*$/.test(before) ? ' * ' : ''; f.setRangeText(gap + b.dataset.n, a, f.selectionEnd ?? a, 'end'); f.focus(); read(); };
+  dlg.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); read(); } }; read();
 }
 const colPath = k => `[${k.name}]`;
 function streakFormula(fn, g, page = '') { const d = ctx.cols.find(k => k.id === g.date), h = ctx.cols.find(k => k.id === g.col), p = page && E.tabText(page); return `=${fn}(${p}${colPath(d)},${h ? p + colPath(h) : ''},${g.times},"${g.per}"${g.sum ? ',"sum"' : ''})`; }

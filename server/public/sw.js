@@ -1,5 +1,5 @@
 /* Lets the app open without a connection: use the server when it answers, or the last copy when it doesn't */
-const KEEP = 'nested-sheets', FILES = ['./', 'style.css', 'engine.js', 'series.js', 'folder.js', 'sync.js', 'app.js', 'server-db.js', 'icon.png', 'app.webmanifest'];
+const KEEP = 'nested-sheets', FILES = ['./', 'style.css', 'engine.js', 'series.js', 'graphs.js', 'folder.js', 'sync.js', 'app.js', 'server-db.js', 'icon.png', 'app.webmanifest'];
 addEventListener('install', e => e.waitUntil(caches.open(KEEP).then(c => c.addAll(FILES)).then(() => skipWaiting())));
 addEventListener('activate', e => e.waitUntil(clients.claim()));
 addEventListener('fetch', e => {

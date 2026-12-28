@@ -116,6 +116,7 @@ const Engine = (() => {
     }
     return out;
   }
+  const lexWords = s => { try { const T = lex(s); return T.length && T[0].t === 'id' ? T.map(t => t.x) : null; } catch (e) { return null; } };   // a heading as a formula would split it
   const colNum = s => [...s.toUpperCase()].reduce((a, c) => a * 26 + c.charCodeAt(0) - 64, 0) - 1;
   const colName = i => { let s = ''; for (i++; i; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s; return s; };
   const splitRef = x => { const m = /^(\$?)([A-Za-z]+)(\$?)(\d+)$/.exec(x); return { ac: m[1], c: colNum(m[2]), ar: m[3], r: +m[4] - 1 }; };
@@ -711,6 +712,8 @@ const Engine = (() => {
     if (!data || !Array.isArray(data.tabs) || !data.tabs.length) throw new Error('This file is not a nested spreadsheet backup.');
     const seen = new Set(), id = x => { const v = typeof x === 'string' && /^[\w-]{1,60}$/.test(x) && !/^(__proto__|constructor|prototype)$/.test(x) && !seen.has(x) ? x : uid(); seen.add(v); return v; };
     const okId = x => typeof x === 'string' && /^[\w-]{1,60}$/.test(x);
+    /* A graph kept with a streak goal: see graphs.js */
+    const graphOf = x => { const t = (v, n) => String(v ?? '').slice(0, n), one = (v, l) => l.includes(v) ? v : l[0]; return { id: okId(x.id) ? x.id : uid(), path: (Array.isArray(x.path) ? x.path : []).slice(0, 8).map(p => t(p, 200)), f: t(x.f, 1000), how: one(x.how, ['sum', 'max', 'min', 'avg', 'count']), per: one(x.per, ['week', 'day', 'month', 'year']), kind: one(x.kind, ['bar', 'line']), ...(x.only ? { only: t(x.only, 200) } : {}), ...([3, 12].includes(x.span) ? { span: x.span } : {}), ...(x.name ? { name: t(x.name, 200) } : {}) }; };
     const T = ['any', 'text', 'number', 'date', 'check', 'formula', 'sheet'];
     const col = (c, map) => { const o = { id: '', name: String(c?.name ?? 'Column').replace(/[[\]]/g, '').slice(0, 200) || 'Column', type: T.includes(c?.type) ? c.type : 'any' }; o.id = typeof c?.id === 'string' && /^[\w-]{1,60}$/.test(c.id) && !/^(__proto__|constructor|prototype)$/.test(c.id) && ![...map.values()].includes(c.id) ? c.id : uid(); map.set(c?.id, o.id); if (c?.auto === true) o.auto = true; if (typeof c?.fill === 'string' && c.fill) o.fill = c.fill.slice(0, 200); if (c?.w > 0) o.w = Math.min(900, Math.max(60, +c.w)); if (o.type === 'formula') o.formula = String(c.formula ?? ''); if (o.type === 'sheet') { if (shells.has(c.use)) o.use = shells.get(c.use).id; const m = new Map(); o.tpl = { cols: (Array.isArray(c.tpl?.cols) ? c.tpl.cols : []).map(x => col(x, m)) }; Object.defineProperty(o.tpl, 'map', { value: m }); } return o; };
     const shells = new Map();   // templates first, so sheets that use them can find their columns
@@ -728,7 +731,7 @@ const Engine = (() => {
     const fids = new Map(), files = []; for (const f of Array.isArray(data.files) ? data.files : []) { let nm = fileName(f?.name ?? '') || 'Untitled', k = 2; const b = nm; while (files.some(x => same(x.name, nm))) nm = `${b} ${k++}`; const o = { id: id(f?.id), name: nm, text: String(f?.text ?? '') }; fids.set(f?.id, o.id); files.push(o); }
     const val = (v, c, depth) => typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && isFinite(v)) ? v : v && typeof v.d === 'string' && parseDate(v.d) ? { d: parseDate(v.d) } : v && fids.has(v.f) ? { f: fids.get(v.f), ...(typeof v.t === 'string' && v.t ? { t: v.t.slice(0, 2000) } : {}) } : v && v.s ? { s: sheet(v.s, shells.get(v.s.use) || (c.type === 'sheet' ? c.tpl : null), depth + 1, shells.get(v.s.id)?.src === v.s ? shells.get(v.s.id) : null), ...(typeof v.t === 'string' && v.t ? { t: v.t.slice(0, 2000) } : {}) } : undefined;
     const names = [];
-    return upgrade({ v: [2, 3, 4, 5, 6].includes(data.v) ? data.v : 1, files, ...(Array.isArray(data.streaks) ? { streaks: data.streaks.filter(k => k && okId(k.sheet) && okId(k.date) && (!k.col || okId(k.col)) && +k.times > 0 && period(k.per)).map(k => ({ id: id(k.id), sheet: k.sheet, date: k.date, ...(k.col ? { col: k.col } : {}), times: +k.times, per: String(k.per), ...(k.sum ? { sum: true } : {}), ...(typeof k.name === 'string' && k.name ? { name: k.name.slice(0, 200) } : {}) })) } : {}), tabs: data.tabs.map(t => { let nm = String(t?.name ?? 'Sheet').slice(0, 80) || 'Sheet', k = 2, b = nm; while (names.some(x => same(x, nm))) nm = b + ' ' + k++; names.push(nm); return { id: id(t?.id), name: nm, sheet: sheet(t?.sheet, null, 0) }; }) });
+    return upgrade({ v: [2, 3, 4, 5, 6].includes(data.v) ? data.v : 1, files, ...(Array.isArray(data.streaks) ? { streaks: data.streaks.filter(k => k && okId(k.sheet) && okId(k.date) && (!k.col || okId(k.col)) && +k.times > 0 && period(k.per)).map(k => ({ id: id(k.id), sheet: k.sheet, date: k.date, ...(k.col ? { col: k.col } : {}), times: +k.times, per: String(k.per), ...(k.sum ? { sum: true } : {}), ...(typeof k.name === 'string' && k.name ? { name: k.name.slice(0, 200) } : {}), ...(Array.isArray(k.graphs) && k.graphs.length ? { graphs: k.graphs.slice(0, 50).filter(x => x && typeof x === 'object').map(graphOf) } : {}) })) } : {}), tabs: data.tabs.map(t => { let nm = String(t?.name ?? 'Sheet').slice(0, 80) || 'Sheet', k = 2, b = nm; while (names.some(x => same(x, nm))) nm = b + ' ' + k++; names.push(nm); return { id: id(t?.id), name: nm, sheet: sheet(t?.sheet, null, 0) }; }) });
   }
 
   /* ---------- repeating earlier entries ---------- */
@@ -819,6 +822,8 @@ This page can't be edited. Keyboard shortcuts can: open **Settings**, then **Sho
 - **Track** keeps the streak in the bottom strip and adds it to the **Streaks** page on Home.
 - On the Streaks page, select a habit to see its calendar. Press **Enter** to change its goal, type to rename it, or **Delete** to stop tracking it.
 - In the Android app, set \`reminder\` in Settings to a time such as \`20:00\` for a nudge when goals are still open.
+- **Graphs**: select a habit on the Streaks page and choose **Add graph**. Pick the level to read from, such as Gym > Session > Exercise, then type a formula that is worked out on every row there: \`Reps\`, \`Reps * Weight\`, or by column letter \`B * C\`.
+- Each result is added up per day, week, month or year. You can also show the highest, lowest, average or number of rows, or only rows that mention something, such as one exercise.
 - Entries dated after today are plans. They count once the day comes.
 - The week, month or day you're in now never breaks a streak, because it isn't over yet.
 - Ticks, notes, sheets and most words count as done. Blanks, unticked boxes and your \`red_words\` don't.
@@ -927,7 +932,7 @@ ${FUNCTIONS.join(', ')}
   }
   const blankBook = () => home([]);
   const keepSettings = (book, old) => { book.tabs[1] = settingsTab(old.tabs[1]); book.tabs[3] = shortcutsTab(old.tabs[3]); return book; };
-  const api = { streak, period, tabText, uid, newCol, newRow, newSheet, isSheet, isBlank, colsOf, same, Day, Err, Calc, parse, parseInput, inputText, parseDate, todayIso, nToIso, colName, show, used, rowUsed, rewrite, translate, moved, restructure, renameCol, renamePage, page, upgrade, repeats, repeatRow, deep: (calc, v) => { calcNow = calc; return deepText(v); }, walk, copyValue, copyRow, setType, absorb, autoCol, shareCols, usersOf, templates, templateList, fromTemplate, linkedRow, propagate, three, KEYS, combo, readKeys, HELP, link, linkCol, createTemplate, mend, fileName, findFile, newFile, fileCells, dropFile, kidCols, layout, sheetsIn, OPLIST, visible, levels, query, search, label, gist, clean, sample, blankBook, keepSettings, SETTINGS, setting, readSettings, FUNCTIONS };
+  const api = { lex, lexWords, parseNum, dayOf, streak, period, tabText, uid, newCol, newRow, newSheet, isSheet, isBlank, colsOf, same, Day, Err, Calc, parse, parseInput, inputText, parseDate, todayIso, nToIso, colName, show, used, rowUsed, rewrite, translate, moved, restructure, renameCol, renamePage, page, upgrade, repeats, repeatRow, deep: (calc, v) => { calcNow = calc; return deepText(v); }, walk, copyValue, copyRow, setType, absorb, autoCol, shareCols, usersOf, templates, templateList, fromTemplate, linkedRow, propagate, three, KEYS, combo, readKeys, HELP, link, linkCol, createTemplate, mend, fileName, findFile, newFile, fileCells, dropFile, kidCols, layout, sheetsIn, OPLIST, visible, levels, query, search, label, gist, clean, sample, blankBook, keepSettings, SETTINGS, setting, readSettings, FUNCTIONS };
   return api;
 })();
 if (typeof module !== 'undefined') module.exports = Engine;
