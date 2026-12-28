@@ -7,7 +7,8 @@ const until = async (fn, ms = 15000) => { for (const t = Date.now(); Date.now() 
 const shot = n => fs.writeFileSync(`shots/${n}.png`, adb('exec-out screencap -p')), prefs = () => sh(`run-as ${PKG} cat shared_prefs/app.xml`).replace(/&quot;/g, '"');
 (async () => {
   fs.mkdirSync('shots', { recursive: true }); adb(`install -r "${APK}"`); adb('root'); await nap(3000); adb('wait-for-device'); sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`); sh('logcat -c');
-  let top = 0, scale = 1; const tap = async l => { await l.scrollIntoViewIfNeeded(); const b = await l.boundingBox(); sh(`input tap ${Math.round((b.x + b.width / 2) * scale)} ${Math.round(top + (b.y + b.height / 2) * scale)}`); await nap(350); };     // real taps, through Android
+  let top = 0, scale = 1; const tap = async l => { const b = await until(async () => { await l.scrollIntoViewIfNeeded({ timeout: 3000 }); await nap(250); return l.boundingBox({ timeout: 3000 }); });     // the grid may redraw while it scrolls
+    sh(`input tap ${Math.round((b.x + b.width / 2) * scale)} ${Math.round(top + (b.y + b.height / 2) * scale)}`); await nap(350); };     // real taps, through Android
   const [phone] = await _android.devices(); phone.setDefaultTimeout(60000);
   const open = async a => { sh(`am start -W ${a ? '-a ' + a : ''} -n ${ACT}`); const p = await (await phone.webView({ pkg: PKG })).page(); await p.locator('#gb td[data-r="0"][data-c="0"]').waitFor(); await nap(500); scale = await p.evaluate(() => devicePixelRatio); sh('uiautomator dump /sdcard/ui.xml'); top = +/class=.android\.webkit\.WebView.[^>]*?bounds=.\[\d+,(\d+)\]/.exec(sh('cat /sdcard/ui.xml'))[1]; return p; };
   let p = await open(); const cell = (r, c) => p.locator(`#gb td[data-r="${r}"][data-c="${c}"]`), h1 = () => p.locator('h1').innerText();
